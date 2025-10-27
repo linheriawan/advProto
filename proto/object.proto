@@ -1,0 +1,254 @@
+syntax = "proto3";
+
+package aksara.object.v1;
+
+option go_package = "github.com/linheriawan/aksara-advproto/proto;proto";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+
+// ObjectService provides CRUD operations for business objects
+service ObjectService {
+  // Create a new object instance
+  rpc CreateObject(CreateObjectRequest) returns (CreateObjectResponse);
+
+  // Get an object instance by ID
+  rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
+
+  // List object instances with filtering and pagination
+  rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse);
+
+  // Update an object instance
+  rpc UpdateObject(UpdateObjectRequest) returns (UpdateObjectResponse);
+
+  // Delete an object instance (soft delete)
+  rpc DeleteObject(DeleteObjectRequest) returns (DeleteObjectResponse);
+
+  // Batch create multiple object instances
+  rpc BatchCreateObjects(BatchCreateObjectsRequest) returns (BatchCreateObjectsResponse);
+
+  // Batch update multiple object instances
+  rpc BatchUpdateObjects(BatchUpdateObjectsRequest) returns (BatchUpdateObjectsResponse);
+}
+
+// ObjectData represents a single business object instance
+message ObjectData {
+  // Unique identifier for this instance
+  string id = 1;
+
+  // Object definition ID this instance belongs to
+  string object_definition_id = 2;
+
+  // Field values as a flexible structure
+  google.protobuf.Struct data = 3;
+
+  // Metadata
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  string created_by = 6;
+  string updated_by = 7;
+
+  // Soft delete tracking
+  bool deleted = 8;
+  google.protobuf.Timestamp deleted_at = 9;
+  string deleted_by = 10;
+}
+
+// Create Object Request/Response
+message CreateObjectRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Object data as flexible structure
+  google.protobuf.Struct data = 2;
+
+  // Optional: Validate before creating
+  bool validate = 3;
+
+  // Optional: Apply transformations
+  bool transform = 4;
+}
+
+message CreateObjectResponse {
+  // Created object
+  ObjectData object = 1;
+
+  // Validation errors (if any)
+  repeated ValidationError validation_errors = 2;
+}
+
+// Get Object Request/Response
+message GetObjectRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Instance ID
+  string id = 2;
+
+  // Include deleted objects
+  bool include_deleted = 3;
+}
+
+message GetObjectResponse {
+  // Retrieved object
+  ObjectData object = 1;
+}
+
+// List Objects Request/Response
+message ListObjectsRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Pagination
+  int32 page = 2;
+  int32 page_size = 3;
+
+  // Filters as flexible structure
+  // Example: {"status": "active", "price_gt": 100}
+  google.protobuf.Struct filters = 4;
+
+  // Sort fields
+  // Example: ["-created_at", "name"] (- for descending)
+  repeated string sort = 5;
+
+  // Include deleted objects
+  bool include_deleted = 6;
+}
+
+message ListObjectsResponse {
+  // List of objects
+  repeated ObjectData objects = 1;
+
+  // Pagination info
+  PaginationInfo pagination = 2;
+}
+
+// Update Object Request/Response
+message UpdateObjectRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Instance ID
+  string id = 2;
+
+  // Updated data (partial update)
+  google.protobuf.Struct data = 3;
+
+  // Optional: Validate before updating
+  bool validate = 4;
+
+  // Optional: Apply transformations
+  bool transform = 5;
+}
+
+message UpdateObjectResponse {
+  // Updated object
+  ObjectData object = 1;
+
+  // Validation errors (if any)
+  repeated ValidationError validation_errors = 2;
+}
+
+// Delete Object Request/Response
+message DeleteObjectRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Instance ID
+  string id = 2;
+
+  // Hard delete instead of soft delete
+  bool hard_delete = 3;
+}
+
+message DeleteObjectResponse {
+  // Success flag
+  bool success = 1;
+
+  // Deleted object (for soft delete)
+  ObjectData object = 2;
+}
+
+// Batch Create Request/Response
+message BatchCreateObjectsRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Multiple objects to create
+  repeated google.protobuf.Struct objects = 2;
+
+  // Validate all before creating
+  bool validate = 3;
+
+  // Apply transformations
+  bool transform = 4;
+
+  // Stop on first error
+  bool stop_on_error = 5;
+}
+
+message BatchCreateObjectsResponse {
+  // Created objects
+  repeated ObjectData objects = 1;
+
+  // Errors per object (index-based)
+  map<int32, BatchError> errors = 2;
+
+  // Summary
+  int32 total = 3;
+  int32 succeeded = 4;
+  int32 failed = 5;
+}
+
+// Batch Update Request/Response
+message BatchUpdateObjectsRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Updates (id -> data)
+  map<string, google.protobuf.Struct> updates = 2;
+
+  // Validate before updating
+  bool validate = 3;
+
+  // Apply transformations
+  bool transform = 4;
+
+  // Stop on first error
+  bool stop_on_error = 5;
+}
+
+message BatchUpdateObjectsResponse {
+  // Updated objects (id -> object)
+  map<string, ObjectData> objects = 1;
+
+  // Errors per object (id-based)
+  map<string, BatchError> errors = 2;
+
+  // Summary
+  int32 total = 3;
+  int32 succeeded = 4;
+  int32 failed = 5;
+}
+
+// Supporting Messages
+
+message PaginationInfo {
+  int32 page = 1;
+  int32 page_size = 2;
+  int32 total_items = 3;
+  int32 total_pages = 4;
+  bool has_next = 5;
+  bool has_prev = 6;
+}
+
+message ValidationError {
+  string field = 1;
+  string message = 2;
+  string code = 3;
+}
+
+message BatchError {
+  string message = 1;
+  repeated ValidationError validation_errors = 2;
+}

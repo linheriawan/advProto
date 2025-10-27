@@ -1,0 +1,256 @@
+syntax = "proto3";
+
+package aksara.stream.v1;
+
+option go_package = "github.com/linheriawan/aksara-advproto/proto;proto";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+import "proto/object.proto";
+import "proto/query.proto";
+
+// StreamService provides real-time data streaming capabilities
+service StreamService {
+  // Subscribe to object changes (create, update, delete)
+  rpc SubscribeToObjects(SubscribeToObjectsRequest) returns (stream ObjectEvent);
+
+  // Subscribe to query results (live query)
+  rpc SubscribeToQuery(SubscribeToQueryRequest) returns (stream QueryResultEvent);
+
+  // Bidirectional stream for real-time collaboration
+  rpc CollaborativeStream(stream ClientMessage) returns (stream ServerMessage);
+
+  // Subscribe to datasource changes
+  rpc SubscribeToDatasource(SubscribeToDatasourceRequest) returns (stream DatasourceEvent);
+}
+
+// Subscribe to Objects Request
+message SubscribeToObjectsRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Event types to subscribe to
+  repeated EventType event_types = 2;
+
+  // Optional filters (only stream matching objects)
+  aksara.query.v1.QueryConfig filters = 3;
+
+  // Include initial snapshot
+  bool include_snapshot = 4;
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_CREATE = 1;
+  EVENT_TYPE_UPDATE = 2;
+  EVENT_TYPE_DELETE = 3;
+  EVENT_TYPE_RESTORE = 4; // Undelete
+}
+
+// Object Event
+message ObjectEvent {
+  // Event ID (for deduplication)
+  string event_id = 1;
+
+  // Event type
+  EventType event_type = 2;
+
+  // Object data
+  aksara.object.v1.ObjectData object = 3;
+
+  // Previous data (for updates)
+  google.protobuf.Struct previous_data = 4;
+
+  // Changed fields (for updates)
+  repeated string changed_fields = 5;
+
+  // Timestamp
+  google.protobuf.Timestamp timestamp = 6;
+
+  // User who triggered the event
+  string user_id = 7;
+
+  // Is this part of initial snapshot
+  bool is_snapshot = 8;
+}
+
+// Subscribe to Query Request
+message SubscribeToQueryRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Query configuration
+  aksara.query.v1.QueryConfig query = 2;
+
+  // Poll interval in milliseconds (0 = real-time via DB triggers)
+  int32 poll_interval_ms = 3;
+
+  // Include initial results
+  bool include_initial = 4;
+}
+
+// Query Result Event
+message QueryResultEvent {
+  // Event ID
+  string event_id = 1;
+
+  // Event type
+  QueryEventType event_type = 2;
+
+  // Full result set (for initial and refresh)
+  repeated google.protobuf.Struct results = 3;
+
+  // Incremental changes (for update events)
+  QueryChanges changes = 4;
+
+  // Query metadata
+  aksara.query.v1.QueryMetadata metadata = 5;
+
+  // Timestamp
+  google.protobuf.Timestamp timestamp = 6;
+}
+
+enum QueryEventType {
+  QUERY_EVENT_TYPE_UNSPECIFIED = 0;
+  QUERY_EVENT_TYPE_INITIAL = 1;     // Initial results
+  QUERY_EVENT_TYPE_UPDATE = 2;      // Incremental update
+  QUERY_EVENT_TYPE_REFRESH = 3;     // Full refresh
+  QUERY_EVENT_TYPE_ERROR = 4;       // Query error
+}
+
+message QueryChanges {
+  // Added rows
+  repeated google.protobuf.Struct added = 1;
+
+  // Updated rows
+  repeated google.protobuf.Struct updated = 2;
+
+  // Removed row IDs
+  repeated string removed_ids = 3;
+}
+
+// Collaborative Stream Messages
+message ClientMessage {
+  // Message ID (for acknowledgment)
+  string message_id = 1;
+
+  // Message type
+  oneof message {
+    JoinRoom join_room = 2;
+    LeaveRoom leave_room = 3;
+    SendData send_data = 4;
+    Acknowledge ack = 5;
+  }
+}
+
+message ServerMessage {
+  // Message ID
+  string message_id = 1;
+
+  // Reply to client message ID
+  string in_reply_to = 2;
+
+  // Message type
+  oneof message {
+    RoomJoined room_joined = 3;
+    RoomLeft room_left = 4;
+    DataReceived data_received = 5;
+    UserJoined user_joined = 6;
+    UserLeft user_left = 7;
+    ErrorMessage error = 8;
+  }
+}
+
+message JoinRoom {
+  // Room ID (e.g., object definition ID)
+  string room_id = 1;
+
+  // User metadata
+  google.protobuf.Struct user_metadata = 2;
+}
+
+message LeaveRoom {
+  string room_id = 1;
+}
+
+message SendData {
+  // Target room
+  string room_id = 1;
+
+  // Data to broadcast
+  google.protobuf.Struct data = 2;
+
+  // Target specific users (empty = broadcast to all)
+  repeated string target_user_ids = 3;
+}
+
+message RoomJoined {
+  string room_id = 1;
+  repeated string user_ids = 2;
+}
+
+message RoomLeft {
+  string room_id = 1;
+}
+
+message DataReceived {
+  string room_id = 1;
+  string from_user_id = 2;
+  google.protobuf.Struct data = 3;
+  google.protobuf.Timestamp timestamp = 4;
+}
+
+message UserJoined {
+  string room_id = 1;
+  string user_id = 2;
+  google.protobuf.Struct user_metadata = 3;
+}
+
+message UserLeft {
+  string room_id = 1;
+  string user_id = 2;
+}
+
+message Acknowledge {
+  string ack_message_id = 1;
+}
+
+message ErrorMessage {
+  string code = 1;
+  string message = 2;
+  google.protobuf.Struct details = 3;
+}
+
+// Subscribe to Datasource Request
+message SubscribeToDatasourceRequest {
+  // Datasource ID
+  string datasource_id = 1;
+
+  // Event types
+  repeated DatasourceEventType event_types = 2;
+}
+
+enum DatasourceEventType {
+  DATASOURCE_EVENT_TYPE_UNSPECIFIED = 0;
+  DATASOURCE_EVENT_TYPE_SCHEMA_CHANGE = 1;
+  DATASOURCE_EVENT_TYPE_CONNECTION_STATUS = 2;
+  DATASOURCE_EVENT_TYPE_DATA_CHANGE = 3;
+}
+
+// Datasource Event
+message DatasourceEvent {
+  // Event ID
+  string event_id = 1;
+
+  // Event type
+  DatasourceEventType event_type = 2;
+
+  // Datasource ID
+  string datasource_id = 3;
+
+  // Event details
+  google.protobuf.Struct details = 4;
+
+  // Timestamp
+  google.protobuf.Timestamp timestamp = 5;
+}

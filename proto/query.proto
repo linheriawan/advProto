@@ -1,0 +1,391 @@
+syntax = "proto3";
+
+package aksara.query.v1;
+
+option go_package = "github.com/linheriawan/aksara-advproto/proto;proto";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+import "proto/object.proto";
+
+// QueryService provides advanced querying capabilities
+service QueryService {
+  // Execute a complex query with joins, aggregations, etc.
+  rpc ExecuteQuery(ExecuteQueryRequest) returns (ExecuteQueryResponse);
+
+  // Execute aggregation query (COUNT, SUM, AVG, MIN, MAX)
+  rpc ExecuteAggregation(ExecuteAggregationRequest) returns (ExecuteAggregationResponse);
+
+  // Execute a query and return paginated results
+  rpc ExecutePaginatedQuery(ExecutePaginatedQueryRequest) returns (ExecutePaginatedQueryResponse);
+
+  // Execute cross-datasource query (joins across multiple datasources)
+  rpc ExecuteCrossDatasourceQuery(ExecuteCrossDatasourceQueryRequest) returns (ExecuteCrossDatasourceQueryResponse);
+
+  // Get query execution plan (for debugging/optimization)
+  rpc GetQueryPlan(GetQueryPlanRequest) returns (GetQueryPlanResponse);
+}
+
+// Execute Query Request/Response
+message ExecuteQueryRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Query configuration
+  QueryConfig query = 2;
+
+  // Timeout in milliseconds
+  int32 timeout_ms = 3;
+}
+
+message ExecuteQueryResponse {
+  // Query results
+  repeated google.protobuf.Struct results = 1;
+
+  // Execution metadata
+  QueryMetadata metadata = 2;
+}
+
+// Query Configuration
+message QueryConfig {
+  // Fields to select (empty = all fields)
+  repeated string select_fields = 1;
+
+  // WHERE conditions
+  repeated Condition conditions = 2;
+
+  // JOIN clauses
+  repeated Join joins = 3;
+
+  // ORDER BY
+  repeated Sort sorts = 4;
+
+  // LIMIT
+  int32 limit = 5;
+
+  // OFFSET
+  int32 offset = 6;
+
+  // GROUP BY
+  repeated string group_by = 7;
+
+  // HAVING conditions (for grouped queries)
+  repeated Condition having = 8;
+
+  // DISTINCT
+  bool distinct = 9;
+}
+
+// Condition for WHERE/HAVING
+message Condition {
+  // Field name
+  string field = 1;
+
+  // Operator
+  Operator operator = 2;
+
+  // Value(s)
+  google.protobuf.Value value = 3;
+
+  // For IN/NOT IN operators
+  repeated google.protobuf.Value values = 4;
+
+  // Logical operator for nested conditions
+  LogicalOperator logical_op = 5;
+
+  // Nested conditions (for AND/OR groups)
+  repeated Condition nested = 6;
+}
+
+enum Operator {
+  OPERATOR_UNSPECIFIED = 0;
+  OPERATOR_EQ = 1;           // =
+  OPERATOR_NE = 2;           // !=
+  OPERATOR_GT = 3;           // >
+  OPERATOR_GTE = 4;          // >=
+  OPERATOR_LT = 5;           // <
+  OPERATOR_LTE = 6;          // <=
+  OPERATOR_LIKE = 7;         // LIKE
+  OPERATOR_NOT_LIKE = 8;     // NOT LIKE
+  OPERATOR_IN = 9;           // IN
+  OPERATOR_NOT_IN = 10;      // NOT IN
+  OPERATOR_IS_NULL = 11;     // IS NULL
+  OPERATOR_IS_NOT_NULL = 12; // IS NOT NULL
+  OPERATOR_BETWEEN = 13;     // BETWEEN
+  OPERATOR_CONTAINS = 14;    // Array/JSON contains
+  OPERATOR_STARTS_WITH = 15; // String starts with
+  OPERATOR_ENDS_WITH = 16;   // String ends with
+}
+
+enum LogicalOperator {
+  LOGICAL_OPERATOR_UNSPECIFIED = 0;
+  LOGICAL_OPERATOR_AND = 1;
+  LOGICAL_OPERATOR_OR = 2;
+  LOGICAL_OPERATOR_NOT = 3;
+}
+
+// JOIN clause
+message Join {
+  // Join type
+  JoinType type = 1;
+
+  // Object/table to join
+  string object_id = 2;
+
+  // Join alias
+  string alias = 3;
+
+  // Join conditions
+  repeated JoinCondition on = 4;
+}
+
+enum JoinType {
+  JOIN_TYPE_UNSPECIFIED = 0;
+  JOIN_TYPE_INNER = 1;
+  JOIN_TYPE_LEFT = 2;
+  JOIN_TYPE_RIGHT = 3;
+  JOIN_TYPE_FULL = 4;
+  JOIN_TYPE_CROSS = 5;
+}
+
+message JoinCondition {
+  // Left field (from main table)
+  string left_field = 1;
+
+  // Operator
+  Operator operator = 2;
+
+  // Right field (from joined table)
+  string right_field = 3;
+}
+
+// Sort specification
+message Sort {
+  // Field to sort by
+  string field = 1;
+
+  // Direction
+  SortDirection direction = 2;
+
+  // Nulls first/last
+  NullsOrdering nulls = 3;
+}
+
+enum SortDirection {
+  SORT_DIRECTION_UNSPECIFIED = 0;
+  SORT_DIRECTION_ASC = 1;
+  SORT_DIRECTION_DESC = 2;
+}
+
+enum NullsOrdering {
+  NULLS_ORDERING_UNSPECIFIED = 0;
+  NULLS_ORDERING_FIRST = 1;
+  NULLS_ORDERING_LAST = 2;
+}
+
+// Aggregation Request/Response
+message ExecuteAggregationRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Aggregation functions
+  repeated Aggregation aggregations = 2;
+
+  // WHERE conditions
+  repeated Condition conditions = 3;
+
+  // GROUP BY
+  repeated string group_by = 4;
+
+  // HAVING conditions
+  repeated Condition having = 5;
+}
+
+message ExecuteAggregationResponse {
+  // Aggregation results
+  repeated AggregationResult results = 1;
+
+  // Execution metadata
+  QueryMetadata metadata = 2;
+}
+
+message Aggregation {
+  // Function type
+  AggregationFunction function = 1;
+
+  // Field to aggregate
+  string field = 2;
+
+  // Result alias
+  string alias = 3;
+
+  // DISTINCT modifier
+  bool distinct = 4;
+}
+
+enum AggregationFunction {
+  AGGREGATION_FUNCTION_UNSPECIFIED = 0;
+  AGGREGATION_FUNCTION_COUNT = 1;
+  AGGREGATION_FUNCTION_SUM = 2;
+  AGGREGATION_FUNCTION_AVG = 3;
+  AGGREGATION_FUNCTION_MIN = 4;
+  AGGREGATION_FUNCTION_MAX = 5;
+  AGGREGATION_FUNCTION_STDDEV = 6;
+  AGGREGATION_FUNCTION_VARIANCE = 7;
+}
+
+message AggregationResult {
+  // Group by values (if grouped)
+  google.protobuf.Struct group_values = 1;
+
+  // Aggregation results
+  map<string, google.protobuf.Value> aggregations = 2;
+}
+
+// Paginated Query Request/Response
+message ExecutePaginatedQueryRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Query configuration (limit/offset ignored)
+  QueryConfig query = 2;
+
+  // Pagination
+  int32 page = 3;
+  int32 page_size = 4;
+
+  // Cursor-based pagination (alternative to page-based)
+  string cursor = 5;
+}
+
+message ExecutePaginatedQueryResponse {
+  // Query results
+  repeated google.protobuf.Struct results = 1;
+
+  // Pagination info
+  aksara.object.v1.PaginationInfo pagination = 2;
+
+  // Next cursor (for cursor-based pagination)
+  string next_cursor = 3;
+
+  // Execution metadata
+  QueryMetadata metadata = 4;
+}
+
+// PaginationInfo is imported from object.proto to avoid duplication
+
+// Cross-Datasource Query Request/Response
+message ExecuteCrossDatasourceQueryRequest {
+  // Primary object definition ID
+  string primary_object_id = 1;
+
+  // Query with cross-datasource joins
+  CrossDatasourceQuery query = 2;
+
+  // Join strategy
+  CrossDatasourceJoinStrategy strategy = 3;
+}
+
+message ExecuteCrossDatasourceQueryResponse {
+  // Query results
+  repeated google.protobuf.Struct results = 1;
+
+  // Execution metadata (per datasource)
+  map<string, QueryMetadata> metadata = 2;
+}
+
+message CrossDatasourceQuery {
+  // Main query config
+  QueryConfig main_query = 1;
+
+  // Cross-datasource joins
+  repeated CrossDatasourceJoin joins = 2;
+}
+
+message CrossDatasourceJoin {
+  // Target datasource ID
+  string datasource_id = 1;
+
+  // Target object/table
+  string object_id = 2;
+
+  // Join alias
+  string alias = 3;
+
+  // Join conditions
+  repeated JoinCondition on = 4;
+
+  // Join type
+  JoinType type = 5;
+}
+
+enum CrossDatasourceJoinStrategy {
+  CROSS_DATASOURCE_JOIN_STRATEGY_UNSPECIFIED = 0;
+  CROSS_DATASOURCE_JOIN_STRATEGY_RUNTIME = 1;    // Join in application memory
+  CROSS_DATASOURCE_JOIN_STRATEGY_CACHE = 2;      // Cache one side
+  CROSS_DATASOURCE_JOIN_STRATEGY_FEDERATED = 3;  // Use database federation
+}
+
+// Query Plan Request/Response
+message GetQueryPlanRequest {
+  // Object definition ID
+  string object_definition_id = 1;
+
+  // Query configuration
+  QueryConfig query = 2;
+}
+
+message GetQueryPlanResponse {
+  // Query plan steps
+  repeated QueryPlanStep steps = 1;
+
+  // Estimated cost
+  double estimated_cost = 2;
+
+  // Estimated rows
+  int64 estimated_rows = 3;
+
+  // Warnings/recommendations
+  repeated string warnings = 4;
+}
+
+message QueryPlanStep {
+  // Step type
+  string type = 1;
+
+  // Description
+  string description = 2;
+
+  // Cost
+  double cost = 3;
+
+  // Estimated rows
+  int64 rows = 4;
+
+  // Details
+  google.protobuf.Struct details = 5;
+
+  // Child steps
+  repeated QueryPlanStep children = 6;
+}
+
+// Query Metadata
+message QueryMetadata {
+  // Execution time in milliseconds
+  int64 execution_time_ms = 1;
+
+  // Number of rows returned
+  int32 rows_returned = 2;
+
+  // Number of rows scanned
+  int64 rows_scanned = 3;
+
+  // Datasource used
+  string datasource_id = 4;
+
+  // Query executed (SQL, MongoDB query, etc.)
+  string executed_query = 5;
+
+  // Timestamp
+  google.protobuf.Timestamp timestamp = 6;
+}

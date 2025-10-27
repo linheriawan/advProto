@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/linheriawan/aksara-advproto/internal/auth"
+	"github.com/linheriawan/aksara-advproto/internal/database"
 	grpcService "github.com/linheriawan/aksara-advproto/internal/grpc"
 	"github.com/linheriawan/aksara-advproto/internal/websocket"
 )
@@ -26,6 +27,12 @@ func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, using environment variables")
 	}
+
+	// Connect to MongoDB
+	if err := database.Connect(); err != nil {
+		log.Fatalf("Failed to connect to MongoDB: %v", err)
+	}
+	defer database.Disconnect()
 
 	// Configuration
 	httpPort := getEnv("SERVER_PORT", "8080")

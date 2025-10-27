@@ -30,9 +30,10 @@ deps: ## Download dependencies
 proto: ## Generate protobuf code
 	@echo "Generating protobuf code..."
 	@if [ ! -d "proto" ]; then mkdir proto; fi
-	protoc --go_out=. --go_opt=paths=source_relative \
+	export PATH=$$PATH:$$HOME/go/bin && protoc --go_out=. --go_opt=paths=source_relative \
 	    --go-grpc_out=. --go-grpc_opt=paths=source_relative \
-	    proto/*.proto
+	    -I. \
+	    proto/object.proto proto/query.proto proto/stream.proto
 
 docker-build: ## Build Docker image
 	docker build -t aksara-advproto:latest .
