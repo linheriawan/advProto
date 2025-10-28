@@ -32,6 +32,8 @@ type ServiceInfo struct {
 	Status             string    `json:"status"` // active, inactive, error
 	Endpoint           string    `json:"endpoint"`
 	ProtoFile          string    `json:"proto_file"`
+	ProtoPackage       string    `json:"proto_package,omitempty"`        // e.g., "aksara.rmdb_kategori_dan_taksonomi_risiko.v1"
+	FullServiceName    string    `json:"full_service_name,omitempty"`    // e.g., "aksara.rmdb_kategori_dan_taksonomi_risiko.v1.RmdbKategoriDanTaksonomiRisikoService"
 	PublishedAt        time.Time `json:"published_at"`
 	Error              string    `json:"error,omitempty"`
 }
@@ -94,8 +96,33 @@ func (h *ProtoHandler) HandlePublish(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("✓ Proto file saved to: %s", protoFilePath)
 
-	// TODO: Generate Go code from proto (Phase 5.2)
-	// For now, just register the service
+	// Phase 5.2: Compile proto file to Go code
+	compiler := NewProtoCompiler(h.protoDir, h.protoDir)
+	if err := compiler.CompileProto(protoFilePath); err != nil {
+		log.Printf("❌ Failed to compile proto file: %v", err)
+
+		// Register service with error status
+		serviceInfo := &ServiceInfo{
+			Name:               req.ServiceName,
+			ObjectDefinitionID: req.ObjectDefinitionID,
+			Status:             "error",
+			Endpoint:           "localhost:50051",
+			ProtoFile:          protoFilePath,
+			PublishedAt:        time.Now(),
+			Error:              fmt.Sprintf("Proto compilation failed: %v", err),
+		}
+
+		registry.mu.Lock()
+		registry.services[req.ServiceName] = serviceInfo
+		registry.mu.Unlock()
+
+		h.sendError(w, fmt.Sprintf("Failed to compile proto file: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	log.Printf("✓ Proto file compiled successfully")
+
+	// Register the service
 	serviceInfo := &ServiceInfo{
 		Name:               req.ServiceName,
 		ObjectDefinitionID: req.ObjectDefinitionID,

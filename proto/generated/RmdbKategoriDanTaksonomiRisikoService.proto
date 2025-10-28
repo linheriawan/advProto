@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package aksara.rmdb_kategori_dan_taksonomi_risiko.v1;
+
+option go_package = "github.com/linheriawan/aksara-advproto/proto/gen/rmdb_kategori_dan_taksonomi_risiko/v1;rmdb_kategori_dan_taksonomi_risikov1";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+
+// RmdbKategoriDanTaksonomiRisikoService provides operations for kategori_dan_taksonomi_risiko
+service RmdbKategoriDanTaksonomiRisikoService {
+  // Get kategori_dan_taksonomi_risiko by ID
+  rpc GetRmdbKategoriDanTaksonomiRisiko(GetRmdbKategoriDanTaksonomiRisikoRequest) returns (GetRmdbKategoriDanTaksonomiRisikoResponse);
+
+  // List kategori_dan_taksonomi_risikos with pagination
+  rpc ListRmdbKategoriDanTaksonomiRisikos(ListRmdbKategoriDanTaksonomiRisikosRequest) returns (ListRmdbKategoriDanTaksonomiRisikosResponse);
+
+}
+
+// RmdbKategoriDanTaksonomiRisiko represents kategori_dan_taksonomi_risiko
+message RmdbKategoriDanTaksonomiRisiko {
+  string id = 1;  // Record ID (MongoDB ObjectID)
+  // Column: id (int)
+  int32 data_id = 2;
+  // Column: kategori_name (varchar)
+  string kategori_name = 3;
+  // Column: description (text)
+  optional string description = 4;
+
+  // Metadata
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  string created_by = 7;
+  string updated_by = 8;
+}
+
+// Get RmdbKategoriDanTaksonomiRisiko Request/Response
+message GetRmdbKategoriDanTaksonomiRisikoRequest {
+  string id = 1;
+}
+
+message GetRmdbKategoriDanTaksonomiRisikoResponse {
+  RmdbKategoriDanTaksonomiRisiko data = 1;
+}
+
+// List RmdbKategoriDanTaksonomiRisikos Request/Response
+message ListRmdbKategoriDanTaksonomiRisikosRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  google.protobuf.Struct filters = 3;
+  repeated string sort = 4;
+}
+
+message ListRmdbKategoriDanTaksonomiRisikosResponse {
+  repeated RmdbKategoriDanTaksonomiRisiko items = 1;
+  PaginationInfo pagination = 2;
+}
+
+// Common Messages
+message PaginationInfo {
+  int32 page = 1;
+  int32 page_size = 2;
+  int32 total_items = 3;
+  int32 total_pages = 4;
+  bool has_next = 5;
+  bool has_prev = 6;
+}
+
+message ValidationError {
+  string field = 1;
+  string message = 2;
+  string code = 3;
+}

@@ -55,6 +55,16 @@ func (c *ProtoCompiler) CompileProto(protoFilePath string) error {
 		protoFilePath,
 	)
 
+	// Add $HOME/go/bin to PATH for protoc-gen-go and protoc-gen-go-grpc
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		log.Printf("⚠️  Failed to get home directory: %v", err)
+	} else {
+		goBinPath := filepath.Join(homeDir, "go", "bin")
+		currentPath := os.Getenv("PATH")
+		cmd.Env = append(os.Environ(), fmt.Sprintf("PATH=%s:%s", goBinPath, currentPath))
+	}
+
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 

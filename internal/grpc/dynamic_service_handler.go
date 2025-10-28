@@ -11,6 +11,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/linheriawan/aksara-advproto/internal/database"
@@ -53,24 +55,43 @@ func (h *DynamicServiceHandler) UnknownServiceHandler(srv interface{}, stream gr
 
 	log.Printf("🔍 Looking for service: %s (from full: %s)", simpleServiceName, fullServiceName)
 
-	// Check if service is registered (try both full and simple names)
+	// Check if service is registered (try multiple matching strategies)
 	h.serviceRegistry.mu.RLock()
 	var serviceInfo *ServiceInfo
 	var exists bool
 
-	// Try simple name first
+	// Try simple name first (exact match)
 	serviceInfo, exists = h.serviceRegistry.services[simpleServiceName]
 	if !exists {
-		// Try full name
+		// Try full name (exact match)
 		serviceInfo, exists = h.serviceRegistry.services[fullServiceName]
 	}
 	if !exists {
-		// Try matching by converting registry names to PascalCase
+		// Try fuzzy matching with multiple strategies
 		for regName, svc := range h.serviceRegistry.services {
-			if toPascalCase(regName) == simpleServiceName || regName == simpleServiceName {
+			// Strategy 1: Case-insensitive exact match
+			if strings.EqualFold(regName, simpleServiceName) {
 				serviceInfo = svc
 				exists = true
-				log.Printf("✓ Found service by fuzzy match: %s -> %s", regName, simpleServiceName)
+				log.Printf("✓ Found service by case-insensitive match: %s -> %s", regName, simpleServiceName)
+				break
+			}
+
+			// Strategy 2: Normalize both names and compare
+			normalizedReg := normalizeServiceName(regName)
+			normalizedSimple := normalizeServiceName(simpleServiceName)
+			if normalizedReg == normalizedSimple {
+				serviceInfo = svc
+				exists = true
+				log.Printf("✓ Found service by normalized match: %s -> %s", regName, simpleServiceName)
+				break
+			}
+
+			// Strategy 3: Try converting registry name to PascalCase
+			if toPascalCase(regName) == simpleServiceName {
+				serviceInfo = svc
+				exists = true
+				log.Printf("✓ Found service by PascalCase match: %s -> %s", regName, simpleServiceName)
 				break
 			}
 		}
@@ -78,11 +99,31 @@ func (h *DynamicServiceHandler) UnknownServiceHandler(srv interface{}, stream gr
 	h.serviceRegistry.mu.RUnlock()
 
 	if !exists {
-		return status.Errorf(codes.NotFound, "service %s not found (tried: %s, %s)", fullServiceName, simpleServiceName, fullServiceName)
+		// Log all registered service names for debugging
+		h.serviceRegistry.mu.RLock()
+		registeredNames := make([]string, 0, len(h.serviceRegistry.services))
+		for name := range h.serviceRegistry.services {
+			registeredNames = append(registeredNames, name)
+		}
+		h.serviceRegistry.mu.RUnlock()
+
+		log.Printf("❌ Service not found. Looking for: %s. Registered services: %v", simpleServiceName, registeredNames)
+		return status.Errorf(codes.NotFound, "service %s not found (tried: %s, %s). Registered: %v",
+			fullServiceName, simpleServiceName, fullServiceName, registeredNames)
 	}
 
 	// Route to appropriate handler based on method name
 	return h.handleDynamicMethod(stream.Context(), simpleServiceName, methodName, serviceInfo, stream)
+}
+
+// normalizeServiceName converts service name to lowercase without underscores or special chars
+// e.g., "RMDB_kategori_dan_taksonomi_risikoService" -> "rmdbkategoridantaksonomirisikoservice"
+func normalizeServiceName(s string) string {
+	// Remove underscores and convert to lowercase
+	normalized := strings.ReplaceAll(s, "_", "")
+	normalized = strings.ReplaceAll(normalized, "-", "")
+	normalized = strings.ToLower(normalized)
+	return normalized
 }
 
 // toPascalCase converts a string to PascalCase
@@ -130,10 +171,17 @@ func (h *DynamicServiceHandler) handleGet(
 	serviceInfo *ServiceInfo,
 	stream grpc.ServerStream,
 ) error {
-	// Receive request
-	var reqStruct structpb.Struct
-	if err := stream.RecvMsg(&reqStruct); err != nil {
-		return status.Errorf(codes.InvalidArgument, "failed to receive request: %v", err)
+	// Receive request - accept any protobuf message and convert to map
+	var reqData *dynamicpb.Message
+	reqStruct := &structpb.Struct{}
+
+	// Try to receive as Struct first (for generic clients)
+	if err := stream.RecvMsg(reqStruct); err != nil {
+		// If that fails, the message is typed - we'll get its JSON representation
+		// For now, return a helpful error
+		return status.Errorf(codes.Unimplemented,
+			"This service currently only accepts google.protobuf.Struct format. "+
+			"Use REST API or wait for Phase 5.5 (typed message support). Error: %v", err)
 	}
 
 	reqMap := reqStruct.AsMap()
@@ -192,9 +240,11 @@ func (h *DynamicServiceHandler) handleList(
 	stream grpc.ServerStream,
 ) error {
 	// Receive request
-	var reqStruct structpb.Struct
-	if err := stream.RecvMsg(&reqStruct); err != nil {
-		return status.Errorf(codes.InvalidArgument, "failed to receive request: %v", err)
+	reqStruct := &structpb.Struct{}
+	if err := stream.RecvMsg(reqStruct); err != nil {
+		return status.Errorf(codes.Unimplemented,
+			"This service currently only accepts google.protobuf.Struct format. "+
+				"Use REST API or wait for Phase 5.5 (typed message support). Error: %v", err)
 	}
 
 	reqMap := reqStruct.AsMap()
