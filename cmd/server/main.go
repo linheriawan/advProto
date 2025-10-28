@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/reflection"
 
 	"github.com/linheriawan/aksara-advproto/internal/auth"
 	"github.com/linheriawan/aksara-advproto/internal/database"
@@ -38,13 +39,17 @@ func main() {
 	httpPort := getEnv("SERVER_PORT", "8080")
 	grpcPort := getEnv("GRPC_PORT", "50051")
 	jwtSecret := getEnv("JWT_SECRET", "")
+	devModeNoAuth := getEnv("DEV_MODE_NO_AUTH", "false") == "true"
 
 	if jwtSecret == "" {
 		log.Fatal("JWT_SECRET environment variable is required")
 	}
 
 	// Initialize JWT authenticator
-	authenticator := auth.NewAuthenticator(jwtSecret)
+	authenticator := auth.NewAuthenticator(jwtSecret, devModeNoAuth)
+	if devModeNoAuth {
+		log.Println("⚠️  DEV_MODE_NO_AUTH enabled - gRPC auth is DISABLED (for development only)")
+	}
 
 	// Start HTTP server (for health checks and WebSocket)
 	httpServer := &http.Server{
@@ -107,6 +112,20 @@ func setupHTTPRoutes(authenticator *auth.Authenticator) http.Handler {
 	wsHandler := websocket.NewHandler(authenticator)
 	mux.HandleFunc("/ws", wsHandler.HandleConnection)
 
+	// Proto publishing endpoints
+	protoDir := getEnv("PROTO_DIR", "./proto/generated")
+	protoHandler := grpcService.NewProtoHandler(protoDir)
+
+	mux.HandleFunc("/api/grpc/publish", protoHandler.HandlePublish)
+	mux.HandleFunc("/api/grpc/services", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			protoHandler.HandleListServices(w, r)
+		} else {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+	mux.HandleFunc("/api/grpc/services/", protoHandler.HandleDeleteService) // With trailing slash for path params
+
 	// Metrics endpoint (if enabled)
 	if getEnv("ENABLE_METRICS", "false") == "true" {
 		mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
@@ -120,10 +139,15 @@ func setupHTTPRoutes(authenticator *auth.Authenticator) http.Handler {
 }
 
 func setupGRPCServer(authenticator *auth.Authenticator) *grpc.Server {
-	// Create gRPC server with auth interceptor
+	// Get service registry for dynamic services
+	registry := grpcService.GetServiceRegistry()
+	dynamicHandler := grpcService.NewDynamicServiceHandler(registry)
+
+	// Create gRPC server with auth interceptor and unknown service handler
 	server := grpc.NewServer(
 		grpc.UnaryInterceptor(auth.UnaryInterceptor(authenticator)),
 		grpc.StreamInterceptor(auth.StreamInterceptor(authenticator)),
+		grpc.UnknownServiceHandler(dynamicHandler.UnknownServiceHandler),
 	)
 
 	// Register health check service
@@ -131,8 +155,13 @@ func setupGRPCServer(authenticator *auth.Authenticator) *grpc.Server {
 	grpc_health_v1.RegisterHealthServer(server, healthServer)
 	healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
 
-	// Register gRPC services
+	// Register static gRPC services (ObjectService)
 	grpcService.RegisterServices(server)
+
+	// Enable gRPC reflection for service discovery (grpcurl support)
+	reflection.Register(server)
+	log.Println("✓ gRPC reflection enabled")
+	log.Println("✓ Dynamic service handler registered")
 
 	return server
 }

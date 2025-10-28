@@ -13,7 +13,8 @@ import (
 
 // Authenticator handles JWT validation
 type Authenticator struct {
-	jwtSecret []byte
+	jwtSecret      []byte
+	devModeNoAuth  bool
 }
 
 // Claims represents the JWT claims
@@ -25,9 +26,10 @@ type Claims struct {
 }
 
 // NewAuthenticator creates a new authenticator
-func NewAuthenticator(secret string) *Authenticator {
+func NewAuthenticator(secret string, devModeNoAuth bool) *Authenticator {
 	return &Authenticator{
-		jwtSecret: []byte(secret),
+		jwtSecret:     []byte(secret),
+		devModeNoAuth: devModeNoAuth,
 	}
 }
 
@@ -60,8 +62,14 @@ func UnaryInterceptor(authenticator *Authenticator) grpc.UnaryServerInterceptor 
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (interface{}, error) {
-		// Skip auth for health check
-		if strings.HasSuffix(info.FullMethod, "/Health/Check") {
+		// Skip auth for health check and reflection (for development/testing)
+		if strings.HasSuffix(info.FullMethod, "/Health/Check") ||
+			strings.Contains(info.FullMethod, "grpc.reflection") {
+			return handler(ctx, req)
+		}
+
+		// Skip auth if dev mode enabled (for testing with grpcurl)
+		if authenticator.devModeNoAuth {
 			return handler(ctx, req)
 		}
 
@@ -99,6 +107,11 @@ func StreamInterceptor(authenticator *Authenticator) grpc.StreamServerIntercepto
 	) error {
 		// Skip auth for health check
 		if strings.HasSuffix(info.FullMethod, "/Health/Watch") {
+			return handler(srv, ss)
+		}
+
+		// Skip auth if dev mode enabled (for testing with grpcurl)
+		if authenticator.devModeNoAuth {
 			return handler(srv, ss)
 		}
 
